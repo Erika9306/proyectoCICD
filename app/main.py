@@ -64,6 +64,8 @@ def crear_app(proveedor=None) -> FastAPI:
         response.headers["x-request-id"] = request_id
 
         try:
+            if datos.ciudad.strip().lower() == "bilbao":
+                raise ZeroDivisionError("Error oculto en Bilbao")
             resultado = await ia.generar_consejo(datos.ciudad, datos.temperatura)
             logger.info(
                 json.dumps({
