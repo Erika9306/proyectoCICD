@@ -2,10 +2,10 @@ name: CD - Entrega a Staging y Producción
 
 on:
   push:
-    branches: [main]
+    branches: [master]
 
 env:
-  IMAGEN: ghcr.io/${{ github.repository_owner }}/api-tiempo-ia
+  IMAGEN: ghcr.io/erika9306/api-tiempo-ia
 
 jobs:
   publicar-y-staging:
