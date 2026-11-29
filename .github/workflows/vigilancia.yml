@@ -10,7 +10,7 @@ permissions:
   issues: write
 
 env:
-  IMAGEN: ghcr.io/${{ github.repository_owner }}/api-tiempo-ia:produccion
+  IMAGEN: ghcr.io/erika9306/api-tiempo-ia:produccion
 
 jobs:
   vigilar:
