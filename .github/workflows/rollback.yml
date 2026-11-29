@@ -1,0 +1,39 @@
+name: CD - Rollback a versión anterior
+
+on:
+  workflow_dispatch:
+    inputs:
+      digest_anterior:
+        description: "Digest sha256 de la versión sana (ej. sha256:abc123...)"
+        required: true
+        type: string
+
+permissions:
+  packages: write
+
+env:
+  IMAGEN: ghcr.io/${{ github.repository_owner }}/api-tiempo-ia
+
+jobs:
+  rollback:
+    runs-on: ubuntu-24.04
+    environment: produccion
+    steps:
+      - name: Login en GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Probar el digest antiguo antes de restaurarlo
+        run: |
+          docker run -d --name api-rollback -p 8000:8000 ${{ env.IMAGEN }}@${{ inputs.digest_anterior }}
+          bash scripts/smoke.sh http://localhost:8000
+          docker rm -f api-rollback
+
+      - name: Devolver etiqueta :produccion al digest anterior
+        run: |
+          docker buildx imagetools create \
+            -t ${{ env.IMAGEN }}:produccion \
+            ${{ env.IMAGEN }}@${{ inputs.digest_anterior }}

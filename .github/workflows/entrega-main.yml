@@ -1,0 +1,85 @@
+name: CD - Entrega a Staging y Producción
+
+on:
+  push:
+    branches: [main]
+
+env:
+  IMAGEN: ghcr.io/${{ github.repository_owner }}/api-tiempo-ia
+
+jobs:
+  publicar-y-staging:
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: read
+      packages: write
+    outputs:
+      digest: ${{ steps.push.outputs.digest }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ejecutar tests antes de construir
+        run: |
+          pip install -r requirements.txt
+          python -m pytest -v
+
+      - name: Login en GitHub Container Registry (GHCR)
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Construir y subir imagen inmutable
+        id: push
+        uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          provenance: false
+          build-args: |
+            APP_VERSION=${{ github.sha }}
+          tags: |
+            ${{ env.IMAGEN }}:${{ github.sha }}
+            ${{ env.IMAGEN }}:staging
+
+      - name: STAGING - Probar el digest exacto publicado
+        run: |
+          docker run -d --name api-staging -p 8000:8000 ${{ env.IMAGEN }}@${{ steps.push.outputs.digest }}
+          bash scripts/smoke.sh http://localhost:8000 ${{ github.sha }}
+          docker rm -f api-staging
+
+  desplegar-produccion:
+    needs: publicar-y-staging
+    runs-on: ubuntu-24.04
+    environment: produccion
+    permissions:
+      contents: write
+      packages: write
+    steps:
+      - name: Login en GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Promocionar digest a etiqueta :produccion
+        run: |
+          docker buildx imagetools create \
+            -t ${{ env.IMAGEN }}:produccion \
+            ${{ env.IMAGEN }}@${{ needs.publicar-y-staging.outputs.digest }}
+
+      - name: Verificar :produccion tras desplegar
+        run: |
+          docker run -d --name api-prod -p 8000:8000 ${{ env.IMAGEN }}:produccion
+          bash scripts/smoke.sh http://localhost:8000 ${{ github.sha }}
+          docker rm -f api-prod
+
+      - name: Crear Release con trazabilidad
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release create "v-${{ github.run_number }}" \
+            --title "Release v-${{ github.run_number }} (${{ github.sha }})" \
+            --notes "Digest desplegado: \`${{ needs.publicar-y-staging.outputs.digest }}\`"
