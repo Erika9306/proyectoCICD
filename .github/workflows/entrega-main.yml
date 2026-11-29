@@ -2,7 +2,7 @@ name: CD - Entrega a Staging y Producción
 
 on:
   push:
-    branches: [main]
+    branches: [master]
 
 env:
   IMAGEN: ghcr.io/erika9306/api-tiempo-ia
