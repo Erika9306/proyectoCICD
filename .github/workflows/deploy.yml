@@ -12,7 +12,7 @@ env:
   ECR_REPOSITORY: api-tiempo
   ECS_CLUSTER: cluster-api-tiempo
   ECS_SERVICE: svc-api-tiempo
-  ECS_TASK_DEFINITION: td-api-tiempo
+  ECS_TASK_DEFINITION: task-api-tiempo
   CONTAINER_NAME: api-tiempo
 
 jobs:
