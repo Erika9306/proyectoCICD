@@ -1,46 +1,76 @@
-name: Deploy to ECS
+name: CD - Despliegue en AWS ECS Fargate (Staging)
 
 on:
-  push:
-    branches: [master]
+  workflow_dispatch:
 
 permissions:
   id-token: write
   contents: read
 
+env:
+  AWS_REGION: eu-north-1
+  ECR_REPOSITORY: api-tiempo
+  ECS_CLUSTER: cluster-api-tiempo
+  ECS_SERVICE: svc-api-tiempo
+  ECS_TASK_DEFINITION: td-api-tiempo
+  CONTAINER_NAME: api-tiempo
+
 jobs:
-  deploy:
-    runs-on: ubuntu-latest
+  desplegar-ecs:
+    runs-on: ubuntu-24.04
     environment: staging
-
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - name: Checkout código
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
 
-      - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
+      - name: Configurar credenciales temporales AWS vía OIDC
+        uses: aws-actions/configure-aws-credentials@e3dd6a429d7300a6a4c196c26e071d42e0343502 # v4.0.2
         with:
           role-to-assume: arn:aws:iam::510184194097:role/GitHubActions-ECR-Role
-          aws-region: us-east-1
+          aws-region: ${{ env.AWS_REGION }}
 
-      - name: Login to ECR
+      - name: Login en Amazon ECR
         id: login-ecr
-        uses: aws-actions/amazon-ecr-login@v2
+        uses: aws-actions/amazon-ecr-login@062b18b96a7aff071d4dc91bc00c4c1a7945b076 # v2.0.1
 
-      - name: Build, tag and push image
+      - name: Construir y publicar imagen por digest en ECR
+        id: build-image
         env:
           ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
-          ECR_REPOSITORY: proyectocicd        # ← nombre de tu repositorio ECR
           IMAGE_TAG: ${{ github.sha }}
         run: |
-          docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG .
+          docker build --build-arg APP_VERSION=${{ github.sha }} -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG .
           docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
-          echo "image=$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" >> $GITHUB_OUTPUT
+          DIGEST=$(docker inspect --format='{{index .RepoDigests 0}}' $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG)
+          echo "image_digest=$DIGEST" >> $GITHUB_OUTPUT
+          echo "Imagen inmutable publicada: $DIGEST"
 
-      - name: Deploy to ECS
-        uses: aws-actions/amazon-ecs-deploy-task-definition@v1
+      - name: Descargar Task Definition actual de ECS
+        run: |
+          aws ecs describe-task-definition \
+            --task-definition ${{ env.ECS_TASK_DEFINITION }} \
+            --query taskDefinition > task-definition.json
+
+      - name: Actualizar imagen por digest en la Task Definition
+        id: task-def
+        uses: aws-actions/amazon-ecs-render-task-definition@97587c9d45a4930bf0e3da8dd283dfe4a31d8a41 # v1.7.0
         with:
-          task-definition: task-definition.json   # ← archivo en tu repo
-          service: TU_SERVICIO_ECS                # ← nombre del servicio ECS
-          cluster: TU_CLUSTER_ECS                 # ← nombre del cluster ECS
+          task-definition: task-definition.json
+          container-name: ${{ env.CONTAINER_NAME }}
+          image: ${{ steps.build-image.outputs.image_digest }}
+
+      - name: Desplegar en el servicio ECS Fargate y esperar estabilidad
+        uses: aws-actions/amazon-ecs-deploy-task-definition@7975386416060205725a00656436243652222c4a # v2.1.0
+        with:
+          task-definition: ${{ steps.task-def.outputs.task-definition }}
+          service: ${{ env.ECS_SERVICE }}
+          cluster: ${{ env.ECS_CLUSTER }}
           wait-for-service-stability: true
+
+      - name: Obtener IP pública de la tarea ECS y verificar /health
+        run: |
+          TASK_ARN=$(aws ecs list-tasks --cluster ${{ env.ECS_CLUSTER }} --service-name ${{ env.ECS_SERVICE }} --desired-status RUNNING --query "taskArns[0]" --output text)
+          ENI_ID=$(aws ecs describe-tasks --cluster ${{ env.ECS_CLUSTER }} --tasks $TASK_ARN --query "tasks[0].attachments[0].details[?name=='networkInterfaceId'].value" --output text)
+          PUBLIC_IP=$(aws ec2 describe-network-interfaces --network-interface-ids $ENI_ID --query "NetworkInterfaces[0].Association.PublicIp" --output text)
+          echo "Servicio desplegado en: http://$PUBLIC_IP:8000"
+          bash scripts/smoke.sh http://$PUBLIC_IP:8000 ${{ github.sha }}
