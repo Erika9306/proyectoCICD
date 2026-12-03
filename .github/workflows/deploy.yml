@@ -45,27 +45,15 @@ jobs:
           echo "image_digest=$DIGEST" >> $GITHUB_OUTPUT
           echo "Imagen inmutable publicada: $DIGEST"
 
-      - name: Descargar Task Definition actual de ECS
+      - name: Desplegar imagen por digest en ECS Fargate y esperar estabilidad
         run: |
-          aws ecs describe-task-definition \
-            --task-definition ${{ env.ECS_TASK_DEFINITION }} \
-            --query taskDefinition > task-definition.json
-
-      - name: Actualizar imagen por digest en la Task Definition
-        id: task-def
-        uses: aws-actions/amazon-ecs-render-task-definition@05d9d536e46b73f726c4328698b5a1daac1fe2e2 # v1.7.0
-        with:
-          task-definition: task-definition.json
-          container-name: ${{ env.CONTAINER_NAME }}
-          image: ${{ steps.build-image.outputs.image_digest }}
-
-      - name: Desplegar en el servicio ECS Fargate y esperar estabilidad
-        uses: aws-actions/amazon-ecs-deploy-task-definition@376e48785f66b98a049a849e8aecaad6149fae6e # v2.1.0
-        with:
-          task-definition: ${{ steps.task-def.outputs.task-definition }}
-          service: ${{ env.ECS_SERVICE }}
-          cluster: ${{ env.ECS_CLUSTER }}
-          wait-for-service-stability: true
+          aws ecs describe-task-definition --task-definition ${{ env.ECS_TASK_DEFINITION }} --query taskDefinition > td.json
+          jq --arg IMG "${{ steps.build-image.outputs.image_digest }}" --arg NAME "${{ env.CONTAINER_NAME }}" \
+            'del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy) | (.containerDefinitions[] | select(.name==$NAME) | .image) = $IMG' td.json > td-new.json
+          NEW_TD_ARN=$(aws ecs register-task-definition --cli-input-json file://td-new.json --query 'taskDefinition.taskDefinitionArn' --output text)
+          echo "Nueva revisión registrada: $NEW_TD_ARN"
+          aws ecs update-service --cluster ${{ env.ECS_CLUSTER }} --service ${{ env.ECS_SERVICE }} --task-definition "$NEW_TD_ARN" --force-new-deployment > /dev/null
+          aws ecs wait services-stable --cluster ${{ env.ECS_CLUSTER }} --services ${{ env.ECS_SERVICE }}
 
       - name: Obtener IP pública de la tarea ECS y verificar /health
         run: |
