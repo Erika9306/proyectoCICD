@@ -18,6 +18,7 @@ env:
 jobs:
   desplegar-ecs:
     runs-on: ubuntu-24.04
+    environment: staging
     steps:
       - name: Checkout código
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -52,14 +53,14 @@ jobs:
 
       - name: Actualizar imagen por digest en la Task Definition
         id: task-def
-        uses: aws-actions/amazon-ecs-render-task-definition@v1
+        uses: aws-actions/amazon-ecs-render-task-definition@474492c0a5801742c2408857d3464b0a224322b7 # v1.7.0
         with:
           task-definition: task-definition.json
           container-name: ${{ env.CONTAINER_NAME }}
           image: ${{ steps.build-image.outputs.image_digest }}
 
       - name: Desplegar en el servicio ECS Fargate y esperar estabilidad
-        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
+        uses: aws-actions/amazon-ecs-deploy-task-definition@9433b3b8f3856470040d34112202c37432a9d221 # v2.1.0
         with:
           task-definition: ${{ steps.task-def.outputs.task-definition }}
           service: ${{ env.ECS_SERVICE }}

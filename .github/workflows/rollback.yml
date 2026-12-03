@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       image_digest:
-        description: "URI completa con digest sano (ej. ://amazonaws.com:...)"
+        description: "URI completa con digest sano para rollback"
         required: true
         type: string
 
@@ -16,7 +16,7 @@ env:
   AWS_REGION: eu-north-1
   ECS_CLUSTER: cluster-api-tiempo
   ECS_SERVICE: svc-api-tiempo
-  ECS_TASK_DEFINITION: td-api-tiempo
+  ECS_TASK_DEFINITION: task-api-tiempo
   CONTAINER_NAME: api-tiempo
 
 jobs:
@@ -41,14 +41,14 @@ jobs:
 
       - name: Restaurar digest sano anterior sin recompilar
         id: task-def
-        uses: aws-actions/amazon-ecs-render-task-definition@97587c9d45a4930bf0e3da8dd283dfe4a31d8a41 # v1.7.0
+        uses: aws-actions/amazon-ecs-render-task-definition@474492c0a5801742c2408857d3464b0a224322b7 # v1.7.0
         with:
           task-definition: task-definition.json
           container-name: ${{ env.CONTAINER_NAME }}
           image: ${{ inputs.image_digest }}
 
       - name: Desplegar rollback en ECS Fargate y esperar estabilidad
-        uses: aws-actions/amazon-ecs-deploy-task-definition@7975386416060205725a00656436243652222c4a # v2.1.0
+        uses: aws-actions/amazon-ecs-deploy-task-definition@9433b3b8f3856470040d34112202c37432a9d221 # v2.1.0
         with:
           task-definition: ${{ steps.task-def.outputs.task-definition }}
           service: ${{ env.ECS_SERVICE }}
