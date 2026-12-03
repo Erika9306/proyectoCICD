@@ -53,7 +53,7 @@ jobs:
 
       - name: Actualizar imagen por digest en la Task Definition
         id: task-def
-        uses: aws-actions/amazon-ecs-render-task-definition@376e48785f66b98a049a849e8aecaad6149fae6e # v1.7.0
+        uses: aws-actions/amazon-ecs-render-task-definition@05d9d536e46b73f726c4328698b5a1daac1fe2e2 # v1.7.0
         with:
           task-definition: task-definition.json
           container-name: ${{ env.CONTAINER_NAME }}
