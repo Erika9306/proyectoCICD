@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       image_digest:
-        description: "URI completa con digest sano para rollback"
+        description: "URI completa con digest sano (ej. ://amazonaws.com:...)"
         required: true
         type: string
 
@@ -33,27 +33,15 @@ jobs:
           role-to-assume: arn:aws:iam::510184194097:role/GitHubActions-ECR-Role
           aws-region: ${{ env.AWS_REGION }}
 
-      - name: Descargar Task Definition actual de ECS
+      - name: Restaurar digest sano en ECS Fargate y esperar estabilidad
         run: |
-          aws ecs describe-task-definition \
-            --task-definition ${{ env.ECS_TASK_DEFINITION }} \
-            --query taskDefinition > task-definition.json
-
-      - name: Restaurar digest sano anterior sin recompilar
-        id: task-def
-        uses: aws-actions/amazon-ecs-render-task-definition@9864310e741c24c005161f77f1b52087424739a8 # v1.7.0
-        with:
-          task-definition: task-definition.json
-          container-name: ${{ env.CONTAINER_NAME }}
-          image: ${{ inputs.image_digest }}
-
-      - name: Desplegar rollback en ECS Fargate y esperar estabilidad
-        uses: aws-actions/amazon-ecs-deploy-task-definition@b4951404a348b05184231802685b2c994c65f655 # v2.1.0
-        with:
-          task-definition: ${{ steps.task-def.outputs.task-definition }}
-          service: ${{ env.ECS_SERVICE }}
-          cluster: ${{ env.ECS_CLUSTER }}
-          wait-for-service-stability: true
+          aws ecs describe-task-definition --task-definition ${{ env.ECS_TASK_DEFINITION }} --query taskDefinition > td.json
+          jq --arg IMG "${{ inputs.image_digest }}" --arg NAME "${{ env.CONTAINER_NAME }}" \
+            'del(.taskDefinitionArn, .revision, .status, .requiresAttributes, .compatibilities, .registeredAt, .registeredBy) | (.containerDefinitions[] | select(.name==$NAME) | .image) = $IMG' td.json > td-rollback.json
+          NEW_TD_ARN=$(aws ecs register-task-definition --cli-input-json file://td-rollback.json --query 'taskDefinition.taskDefinitionArn' --output text)
+          echo "Nueva revisión de rollback registrada: $NEW_TD_ARN"
+          aws ecs update-service --cluster ${{ env.ECS_CLUSTER }} --service ${{ env.ECS_SERVICE }} --task-definition "$NEW_TD_ARN" --force-new-deployment > /dev/null
+          aws ecs wait services-stable --cluster ${{ env.ECS_CLUSTER }} --services ${{ env.ECS_SERVICE }}
 
       - name: Comprobar /health en el servicio tras el rollback
         run: |
