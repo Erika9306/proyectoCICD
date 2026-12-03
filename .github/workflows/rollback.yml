@@ -41,14 +41,14 @@ jobs:
 
       - name: Restaurar digest sano anterior sin recompilar
         id: task-def
-        uses: aws-actions/amazon-ecs-render-task-definition@474492c0a5801742c2408857d3464b0a224322b7 # v1.7.0
+        uses: aws-actions/amazon-ecs-render-task-definition@376e48785f66b98a049a849e8aecaad6149fae6e 
         with:
           task-definition: task-definition.json
           container-name: ${{ env.CONTAINER_NAME }}
           image: ${{ inputs.image_digest }}
 
       - name: Desplegar rollback en ECS Fargate y esperar estabilidad
-        uses: aws-actions/amazon-ecs-deploy-task-definition@9433b3b8f3856470040d34112202c37432a9d221 # v2.1.0
+        uses: aws-actions/amazon-ecs-deploy-task-definition@376e48785f66b98a049a849e8aecaad6149fae6e # v2.1.0
         with:
           task-definition: ${{ steps.task-def.outputs.task-definition }}
           service: ${{ env.ECS_SERVICE }}
