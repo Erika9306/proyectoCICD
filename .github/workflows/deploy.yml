@@ -53,14 +53,14 @@ jobs:
 
       - name: Actualizar imagen por digest en la Task Definition
         id: task-def
-        uses: aws-actions/amazon-ecs-render-task-definition@97587c9d45a4930bf0e3da8dd283dfe4a31d8a41 # v1.7.0
+        uses: aws-actions/amazon-ecs-render-task-definition@v1
         with:
           task-definition: task-definition.json
           container-name: ${{ env.CONTAINER_NAME }}
           image: ${{ steps.build-image.outputs.image_digest }}
 
       - name: Desplegar en el servicio ECS Fargate y esperar estabilidad
-        uses: aws-actions/amazon-ecs-deploy-task-definition@7975386416060205725a00656436243652222c4a # v2.1.0
+        uses: aws-actions/amazon-ecs-deploy-task-definition@v2
         with:
           task-definition: ${{ steps.task-def.outputs.task-definition }}
           service: ${{ env.ECS_SERVICE }}
