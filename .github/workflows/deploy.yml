@@ -2,16 +2,16 @@ name: Deploy to ECS
 
 on:
   push:
-    branches: [master, staging]
+    branches: [master]
 
 permissions:
-  id-token: write   # necesario para OIDC
+  id-token: write
   contents: read
 
 jobs:
   deploy:
     runs-on: ubuntu-latest
-    environment: staging  
+    environment: staging
 
     steps:
       - name: Checkout
@@ -20,21 +20,27 @@ jobs:
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
-          role-to-assume: ${{ secrets.AWS_ROLE_ARN }}
-          aws-region: ${{ secrets.AWS_REGION }}
+          role-to-assume: arn:aws:iam::510184194097:role/GitHubActions-ECR-Role
+          aws-region: us-east-1
 
       - name: Login to ECR
+        id: login-ecr
         uses: aws-actions/amazon-ecr-login@v2
 
       - name: Build, tag and push image
+        env:
+          ECR_REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          ECR_REPOSITORY: proyectocicd        # ← nombre de tu repositorio ECR
+          IMAGE_TAG: ${{ github.sha }}
         run: |
           docker build -t $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG .
           docker push $ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG
+          echo "image=$ECR_REGISTRY/$ECR_REPOSITORY:$IMAGE_TAG" >> $GITHUB_OUTPUT
 
       - name: Deploy to ECS
         uses: aws-actions/amazon-ecs-deploy-task-definition@v1
         with:
-          task-definition: task-definition.json
-          service: TU_SERVICIO_ECS
-          cluster: TU_CLUSTER_ECS
+          task-definition: task-definition.json   # ← archivo en tu repo
+          service: TU_SERVICIO_ECS                # ← nombre del servicio ECS
+          cluster: TU_CLUSTER_ECS                 # ← nombre del cluster ECS
           wait-for-service-stability: true
