@@ -8,7 +8,7 @@ Este proyecto documenta la automatización completa del ciclo de vida de una API
 
 * **Integración Continua (`ci-pr.yml`):** Ejecuta análisis estático con **Ruff** y pruebas unitarias con **pytest** en Pull Requests.
 * **Despliegue Staging (`deploy.yml`):** Despliegue controlado con `workflow_dispatch` en `main` hacia ECS Fargate autenticándose vía OIDC y publicando imágenes inmutables en ECR.
-* **Observabilidad (`/ecs/api-tiempo-ia`):** Registro de métricas estructuradas en JSON (`request_id`, `version`, `status`, `duracion_ms`) para su consulta en CloudWatch Logs Insights.
+* **Observabilidad (`/ecs/api-tiempo`):** Registro de métricas estructuradas en JSON (`request_id`, `version`, `status`, `duracion_ms`) para su consulta en CloudWatch Logs Insights.
 * **Rollback inmutable (`rollback.yml`):** Reversión manual o automatizada apuntando a un *digest* anterior en ECR sin necesidad de reconstruir la imagen.
 
 ---
